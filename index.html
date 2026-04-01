@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thí nghiệm Vật lý: Ảnh qua Thấu kính</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f0f9ff; /* Xanh da trời nhạt */
+            color: #1e293b;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden; 
+        }
+        .frame-3d {
+            background: #ffffff;
+            border: 4px solid #38bdf8; /* Viền xanh dương sáng */
+            border-radius: 15px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            color: #1e293b;
+        }
+        canvas {
+            cursor: crosshair;
+            touch-action: none; 
+        }
+        .lens-btn {
+            background: #fff;
+            border: 2px solid #e2e8f0;
+            padding: 6px;
+            border-radius: 10px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .active-lens {
+            border-color: #0ea5e9;
+            background-color: #f0f9ff;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.2);
+        }
+        .ray-toggle {
+            background: rgba(255, 255, 255, 0.8);
+            border: 2px solid #cbd5e1;
+            padding: 6px 8px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            min-width: 85px;
+            color: #334155;
+        }
+        .ray-toggle.active {
+            border-color: #0ea5e9;
+            background: #e0f2fe;
+            box-shadow: 0 0 10px rgba(14, 165, 233, 0.2);
+        }
+        .title-custom {
+            color: #0369a1; 
+            text-shadow: 1px 1px 2px rgba(255,255,255,0.8);
+            font-weight: 900;
+        }
+    </style>
+</head>
+<body class="flex flex-col md:flex-row h-screen overflow-hidden">
+
+    <!-- PHẦN THÍ NGHIỆM (2/3 bên trái) -->
+    <div class="w-full md:w-2/3 h-[60vh] md:h-full flex flex-col p-3 md:p-5 relative border-b border-sky-100 md:border-b-0">
+        <!-- Dòng 1: Nhạc -->
+        <div class="flex flex-wrap gap-2 items-center mb-2">
+            <button id="toggleAudio" class="flex items-center gap-1.5 bg-sky-600 text-white px-3 py-1 rounded-full hover:bg-sky-700 transition-all text-[10px] md:text-xs shadow-md">
+                <span class="text-base">🌸</span>
+                <span id="audioText" class="font-bold uppercase">Bật/Tắt</span>
+            </button>
+            <label for="musicFolder" class="flex items-center gap-1.5 bg-white text-sky-700 px-3 py-1 rounded-full border border-sky-200 cursor-pointer hover:bg-sky-50 transition-all text-[10px] md:text-xs shadow-sm">
+                <span class="text-base">🌼</span>
+                <span class="font-bold uppercase">Mở Nhạc</span>
+                <input type="file" id="musicFolder" webkitdirectory directory multiple class="hidden">
+            </label>
+            <audio id="bgMusic" loop></audio>
+        </div>
+
+        <!-- Dòng 2: Tiêu đề -->
+        <div class="flex items-center justify-center gap-3 md:gap-5 mb-2 md:mb-4">
+            <span class="text-xl md:text-2xl">⚛️</span>
+            <h1 class="text-xs md:text-xl uppercase tracking-widest title-custom text-center leading-tight">ẢNH CỦA MỘT VẬT QUA THẤU KÍNH</h1>
+            <span class="text-xl md:text-2xl">⚛️</span>
+        </div>
+
+        <!-- Vùng vẽ thí nghiệm -->
+        <div class="flex-grow relative bg-white/80 rounded-xl md:rounded-2xl border border-sky-200 overflow-hidden shadow-inner">
+            <canvas id="experimentCanvas"></canvas>
+            <!-- Kí hiệu Delta - Đã được điều chỉnh xuống top-[46%] để gần trục chính hơn -->
+            <div id="deltaIcon" class="absolute left-4 md:left-6 top-[46%] -translate-y-1/2 text-sky-800 font-black text-2xl md:text-4xl opacity-30 pointer-events-none" style="font-family: 'Times New Roman', serif; font-style: italic;">Δ</div>
+            
+            <!-- 3 Icon tia sáng đặc biệt ở dưới cùng Canvas -->
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2 md:gap-4 z-10 w-full justify-center px-2">
+                <button onclick="toggleRay('O')" id="rayOBtn" class="ray-toggle">
+                    <svg viewBox="0 0 100 20" class="w-10 h-3"><line x1="0" y1="10" x2="100" y2="10" stroke="#ef4444" stroke-width="3" /></svg>
+                    <span class="text-[7px] md:text-[9px] font-bold uppercase text-center leading-tight">Tia tới<br>quang tâm</span>
+                </button>
+                <button onclick="toggleRay('P')" id="rayPBtn" class="ray-toggle">
+                    <svg viewBox="0 0 100 20" class="w-10 h-3"><path d="M0 5 H50 L100 15" fill="none" stroke="#16a34a" stroke-width="3" /></svg>
+                    <span class="text-[7px] md:text-[9px] font-bold uppercase text-center leading-tight">Tia tới song song<br>trục chính</span>
+                </button>
+                <button onclick="toggleRay('F')" id="rayFBtn" class="ray-toggle">
+                    <svg viewBox="0 0 100 20" class="w-10 h-3"><path d="M0 15 L50 10 H100" fill="none" stroke="#2563eb" stroke-width="3" /></svg>
+                    <span class="text-[7px] md:text-[9px] font-bold uppercase text-center leading-tight">Tia tới qua<br>tiêu điểm</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PHẦN ĐIỀU KHIỂN (1/3 bên phải) -->
+    <div class="w-full md:w-1/3 h-[40vh] md:h-full p-2 md:p-4">
+        <div class="frame-3d h-full flex flex-col p-3 md:p-4 justify-between">
+            <div class="text-center">
+                <div class="text-2xl md:text-3xl mb-0.5">🔍</div>
+                <h2 class="font-black text-xs md:text-sm text-sky-900 uppercase tracking-tighter border-b border-sky-100 pb-0.5 leading-tight">Hai loại thấu kính</h2>
+            </div>
+
+            <!-- Nút chọn thấu kính -->
+            <div class="grid grid-cols-2 gap-2 md:gap-3 my-1">
+                <div id="btnTKHT" onclick="selectLens('converging')" class="lens-btn group">
+                    <svg viewBox="0 0 100 100" class="w-7 h-7 md:w-9 md:h-9 mx-auto mb-0.5">
+                        <path d="M50 15 Q75 50 50 85 Q25 50 50 15" fill="#0369a1" stroke="#0369a1" stroke-width="2"/>
+                    </svg>
+                    <span class="font-black text-[9px] md:text-[10px] block text-sky-900">TKHT</span>
+                </div>
+                <div id="btnTKPK" onclick="selectLens('diverging')" class="lens-btn group">
+                    <svg viewBox="0 0 100 100" class="w-7 h-7 md:w-9 md:h-9 mx-auto mb-0.5">
+                        <path d="M35 15 Q50 50 35 85 L65 85 Q50 50 65 15 Z" fill="#0369a1" stroke="#0369a1" stroke-width="2" />
+                    </svg>
+                    <span class="font-black text-[9px] md:text-[10px] block text-sky-900">TKPK</span>
+                </div>
+            </div>
+
+            <div>
+                <div class="text-center font-black text-slate-500 mb-0.5 uppercase text-[8px] md:text-[9px] tracking-widest">Vật sáng AB (2cm)</div>
+                <button onclick="addObject()" class="w-full bg-sky-700 text-white py-1.5 md:py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-sky-800 shadow active:scale-95 border-b-2 border-sky-900">
+                    <span class="text-base md:text-xl">⬆️</span>
+                    <span class="font-black text-[10px] md:text-xs uppercase">Thêm vật sáng</span>
+                </button>
+            </div>
+
+            <div class="space-y-1">
+                <p class="font-black text-sky-800 border-b border-sky-100 pb-0.5 text-[9px] md:text-[10px] uppercase">Trường hợp đặc biệt:</p>
+                <div class="grid grid-cols-2 gap-1.5 md:gap-2">
+                    <button onclick="setCase('d>2f')" class="bg-white border border-sky-200 py-1 rounded-md hover:border-sky-500 font-black text-sky-700 active:scale-95 text-[9px] md:text-[10px]">d > 2f</button>
+                    <button onclick="setDistanceManual(8)" class="bg-white border border-sky-200 py-1 rounded-md hover:border-sky-500 font-black text-sky-700 active:scale-95 text-[9px] md:text-[10px]">d = 2f</button>
+                    <button onclick="setCase('f<d<2f')" class="bg-white border border-sky-200 py-1 rounded-md hover:border-sky-500 font-black text-sky-700 active:scale-95 text-[9px] md:text-[10px]">f < d < 2f</button>
+                    <button onclick="setCase('d<f')" class="bg-white border border-sky-200 py-1 rounded-md hover:border-sky-500 font-black text-sky-700 active:scale-95 text-[9px] md:text-[10px]">d < f</button>
+                </div>
+            </div>
+
+            <button onclick="resetExperiment()" class="w-full bg-rose-500 text-white py-1.5 md:py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-rose-600 shadow active:scale-95 border-b-2 border-rose-700 font-black text-[10px] md:text-xs">
+                <span class="text-base md:text-xl">🔄</span>
+                <span>THÍ NGHIỆM LẠI</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('experimentCanvas');
+        const ctx = canvas.getContext('2d');
+        const bgMusic = document.getElementById('bgMusic');
+        const toggleAudioBtn = document.getElementById('toggleAudio');
+        
+        let SCALE = 35; 
+        const DEFAULT_F_CM = 4;
+        const H_CM = 2;
+
+        let lensType = null; 
+        let focalLength = DEFAULT_F_CM * SCALE;
+        let object = { x: -6 * SCALE, h: H_CM * SCALE, active: false };
+        
+        let showRayO = false;
+        let showRayP = false;
+        let showRayF = false;
+
+        let isDraggingObject = false;
+        let isDraggingFocal = false;
+
+        // Âm thanh vui tai (kiểu chuông/ping)
+        function playFunClickSound() {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                oscillator.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.05);
+                
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+                
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.15);
+            } catch(e) {}
+        }
+
+        function updateRayButtons() {
+            document.getElementById('rayOBtn').classList.toggle('active', showRayO);
+            document.getElementById('rayPBtn').classList.toggle('active', showRayP);
+            document.getElementById('rayFBtn').classList.toggle('active', showRayF);
+        }
+
+        function toggleRay(type) {
+            playFunClickSound();
+            if(type === 'O') showRayO = !showRayO;
+            else if(type === 'P') showRayP = !showRayP;
+            else if(type === 'F') showRayF = !showRayF;
+            updateRayButtons();
+            draw();
+        }
+
+        function resize() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            
+            const oldScale = SCALE;
+            if (window.innerWidth < 768) {
+                SCALE = Math.min(22, canvas.width / 18);
+            } else {
+                SCALE = 35; 
+            }
+            
+            if (oldScale !== SCALE) {
+                const ratio = SCALE / oldScale;
+                focalLength *= ratio;
+                object.x *= ratio;
+                object.h = H_CM * SCALE;
+            } else {
+                object.h = H_CM * SCALE;
+            }
+            
+            draw();
+        }
+        window.addEventListener('resize', resize);
+        window.onload = resize;
+
+        toggleAudioBtn.onclick = () => {
+            playFunClickSound();
+            if (bgMusic.paused) {
+                bgMusic.play().catch(() => {});
+                toggleAudioBtn.classList.add('bg-sky-800');
+            } else {
+                bgMusic.pause();
+                toggleAudioBtn.classList.remove('bg-sky-800');
+            }
+        };
+
+        document.getElementById('musicFolder').onchange = (e) => {
+            if (e.target.files.length > 0) {
+                const url = URL.createObjectURL(e.target.files[0]);
+                bgMusic.src = url;
+                bgMusic.play();
+                toggleAudioBtn.classList.add('bg-sky-800');
+            }
+        };
+
+        function selectLens(type) {
+            playFunClickSound();
+            lensType = type;
+            document.getElementById('btnTKHT').classList.toggle('active-lens', type === 'converging');
+            document.getElementById('btnTKPK').classList.toggle('active-lens', type === 'diverging');
+            draw();
+        }
+
+        function addObject() {
+            playFunClickSound();
+            object.active = true;
+            showRayO = false;
+            showRayP = false;
+            showRayF = false;
+            updateRayButtons();
+            draw();
+        }
+
+        function setCase(caseType) {
+            playFunClickSound();
+            object.active = true;
+            const f = focalLength;
+            switch(caseType) {
+                case 'd>2f': object.x = -2.5 * f; break;
+                case 'd=2f': object.x = -2 * f; break;
+                case 'f<d<2f': object.x = -1.5 * f; break;
+                case 'd<f': object.x = -0.6 * f; break;
+            }
+            showRayO = false;
+            showRayP = false;
+            showRayF = false;
+            updateRayButtons();
+            draw();
+        }
+
+        function setDistanceManual(d_cm) {
+            playFunClickSound();
+            object.active = true;
+            object.x = -(d_cm * SCALE);
+            draw();
+        }
+
+        function resetExperiment() {
+            playFunClickSound();
+            lensType = null;
+            object.active = false;
+            object.x = -6 * SCALE;
+            focalLength = DEFAULT_F_CM * SCALE;
+            showRayO = false;
+            showRayP = false;
+            showRayF = false;
+            updateRayButtons();
+            document.getElementById('btnTKHT').classList.remove('active-lens');
+            document.getElementById('btnTKPK').classList.remove('active-lens');
+            draw();
+        }
+
+        canvas.onpointerdown = (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left - canvas.width/2;
+            const mouseY = e.clientY - rect.top - canvas.height/2;
+
+            if (object.active && Math.abs(mouseX - object.x) < 40 && Math.abs(mouseY - (-object.h)) < 40) {
+                isDraggingObject = true;
+                canvas.setPointerCapture(e.pointerId);
+                return;
+            }
+
+            if (lensType && Math.abs(mouseY) < 40) {
+                if (Math.abs(mouseX - focalLength) < 30 || Math.abs(mouseX - (-focalLength)) < 30) {
+                    isDraggingFocal = true;
+                    canvas.setPointerCapture(e.pointerId);
+                }
+            }
+        };
+
+        canvas.onpointermove = (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left - canvas.width/2;
+
+            if (isDraggingObject) {
+                if (mouseX < -10) { 
+                    object.x = mouseX;
+                    draw();
+                }
+            } else if (isDraggingFocal) {
+                const newF = Math.abs(mouseX);
+                if (newF > SCALE/2 && newF < canvas.width / 2.2) {
+                    focalLength = newF;
+                    draw();
+                }
+            }
+        };
+        
+        canvas.onpointerup = (e) => {
+            isDraggingObject = false;
+            isDraggingFocal = false;
+            canvas.releasePointerCapture(e.pointerId);
+        };
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            // Trục chính
+            ctx.beginPath();
+            ctx.moveTo(-cx, 0);
+            ctx.lineTo(cx, 0);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            if (lensType) {
+                const f = focalLength;
+                ctx.beginPath();
+                ctx.strokeStyle = '#1e293b'; 
+                ctx.lineWidth = 4;
+                const lensH = Math.min(150, cy * 0.7); 
+                ctx.moveTo(0, -lensH);
+                ctx.lineTo(0, lensH);
+                if (lensType === 'converging') {
+                    ctx.moveTo(-15, -lensH + 15); ctx.lineTo(0, -lensH); ctx.lineTo(15, -lensH + 15);
+                    ctx.moveTo(-15, lensH - 15); ctx.lineTo(0, lensH); ctx.lineTo(15, lensH - 15);
+                } else {
+                    ctx.moveTo(-15, -lensH - 15); ctx.lineTo(0, -lensH); ctx.lineTo(15, -lensH - 15);
+                    ctx.moveTo(-15, lensH + 15); ctx.lineTo(0, lensH); ctx.lineTo(15, lensH + 15);
+                }
+                ctx.stroke();
+
+                drawPoint(0, 0, "O", "#0f172a", false); 
+                if (lensType === 'converging') {
+                    drawPoint(-f, 0, "F'", "#0369a1", true);
+                    drawPoint(f, 0, "F", "#0369a1", true);
+                } else {
+                    drawPoint(-f, 0, "F", "#0369a1", true);
+                    drawPoint(f, 0, "F'", "#0369a1", true);
+                }
+
+                if (object.active) {
+                    const bx = object.x;
+                    const by = -object.h; 
+                    const d = Math.abs(bx);
+                    const f_formula = (lensType === 'converging') ? f : -f;
+
+                    let di, imgY;
+                    let atInfinity = false;
+
+                    if (Math.abs(d - Math.abs(f_formula)) < 2) {
+                        atInfinity = true;
+                    } else {
+                        di = (d * f_formula) / (d - f_formula);
+                        imgY = -by * (di / d);
+                    }
+
+                    if(showRayO) {
+                        const angleO = Math.atan2(-by, -bx);
+                        drawFullRay(bx, by, angleO, '#dc2626', true, bx, by); 
+                    }
+                    
+                    if(showRayP) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = '#16a34a'; 
+                        ctx.lineWidth = 2;
+                        ctx.moveTo(bx, by);
+                        ctx.lineTo(0, by); 
+                        ctx.stroke();
+                        if (atInfinity) {
+                            const targetF = (lensType === 'converging') ? f : -f;
+                            const angleF = Math.atan2(-by, targetF);
+                            drawFullRay(0, by, angleF, '#16a34a');
+                        } else {
+                            if (lensType === 'converging') {
+                                const angleF = Math.atan2(-by, f); 
+                                drawFullRay(0, by, angleF, '#16a34a');
+                            } else {
+                                const angleF = Math.atan2(by, f); 
+                                drawFullRay(0, by, angleF, '#16a34a');
+                                ctx.save();
+                                ctx.setLineDash([8, 6]);
+                                ctx.strokeStyle = '#16a34a';
+                                ctx.beginPath(); ctx.moveTo(0, by); ctx.lineTo(-f, 0); ctx.stroke();
+                                ctx.restore();
+                            }
+                        }
+                    }
+
+                    if(showRayF && !atInfinity) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = '#2563eb'; 
+                        ctx.lineWidth = 2;
+                        ctx.moveTo(bx, by);
+                        let focalPointX = (lensType === 'converging') ? -f : f;
+                        const hitY = by * focalPointX / (focalPointX - bx);
+                        if(Math.abs(hitY) < cy * 0.9) {
+                            ctx.lineTo(0, hitY);
+                            ctx.stroke();
+                            drawFullRay(0, hitY, 0, '#2563eb');
+                            if (lensType === 'diverging') {
+                                ctx.save(); ctx.setLineDash([8, 6]); ctx.strokeStyle = 'rgba(37, 99, 235, 0.4)';
+                                ctx.beginPath(); ctx.moveTo(0, hitY); ctx.lineTo(f, 0); ctx.stroke(); ctx.restore();
+                            }
+                            if (di < 0) {
+                                ctx.save(); ctx.setLineDash([8, 6]); ctx.strokeStyle = 'rgba(37, 99, 235, 0.4)';
+                                ctx.beginPath(); ctx.moveTo(0, hitY); ctx.lineTo(di, imgY); ctx.stroke(); ctx.restore();
+                            }
+                        }
+                    }
+
+                    if (!atInfinity && di < 0) {
+                        ctx.save(); ctx.setLineDash([8, 6]); ctx.strokeStyle = 'rgba(51, 65, 85, 0.3)';
+                        if(showRayO) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(di, imgY); ctx.stroke(); }
+                        if(showRayP && lensType === 'converging') { ctx.beginPath(); ctx.moveTo(0, by); ctx.lineTo(di, imgY); ctx.stroke(); }
+                        ctx.restore();
+                    }
+
+                    drawArrow(bx, 0, bx, by, '#d97706', "A", "B", SCALE/6);
+                    
+                    let activeRaysCount = (showRayO ? 1 : 0) + (showRayP ? 1 : 0) + (showRayF ? 1 : 0);
+                    if (activeRaysCount >= 2 && !atInfinity) {
+                        if (di > 0) drawArrow(di, 0, di, imgY, '#0891b2', "A'", "B'", SCALE/8);
+                        else drawArrow(di, 0, di, imgY, '#0891b2', "A'", "B'", SCALE/8, [8, 6]);
+                    }
+
+                    if (atInfinity) {
+                        ctx.save(); ctx.fillStyle = "#1e293b"; ctx.font = `bold ${SCALE*0.6}px Arial`;
+                        ctx.strokeStyle = "white"; ctx.lineWidth = 3;
+                        ctx.strokeText("Ảnh ở vô cực", 60, -100); ctx.fillText("Ảnh ở vô cực", 60, -100); ctx.restore();
+                    }
+                }
+            } else {
+                ctx.fillStyle = '#1e293b'; ctx.font = `bold ${SCALE * 0.7}px Arial`;
+                ctx.textAlign = 'center'; ctx.fillText("CHỌN THẤU KÍNH ĐỂ BẮT ĐẦU", 0, -50);
+            }
+            ctx.restore();
+        }
+
+        function drawFullRay(sx, sy, angle, color, isThrough = false, startX = 0, startY = 0) {
+            const dist = 3000; ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2;
+            if (isThrough) ctx.moveTo(startX, startY); else ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + Math.cos(angle) * dist, sy + Math.sin(angle) * dist); ctx.stroke();
+        }
+
+        function drawPoint(x, y, label, color, isInteractive = false) {
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.beginPath(); 
+            const radius = isInteractive ? SCALE/8 : SCALE/12;
+            ctx.arc(x, y, radius, 0, Math.PI * 2); 
+            ctx.fill();
+            if(isInteractive) {
+                ctx.strokeStyle = "rgba(0,0,0,0.1)";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            ctx.font = `bold ${SCALE*0.5}px Arial`; 
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 3;
+            ctx.strokeText(label, x - SCALE/4, y + SCALE*0.8);
+            ctx.fillText(label, x - SCALE/4, y + SCALE*0.8);
+            ctx.restore();
+        }
+
+        function drawArrow(x1, y1, x2, y2, color, labelA, labelB, width, dash = []) {
+            ctx.save(); ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width;
+            ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            const angle = Math.atan2(y2 - y1, x2 - x1); const headLen = SCALE/2.5;
+            ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+            ctx.moveTo(x2, y2); ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+            ctx.stroke();
+            ctx.font = `bold ${SCALE*0.8}px Arial`; ctx.textAlign = 'center';
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.8)"; ctx.lineWidth = 4;
+            
+            const labelAY = y2 > 0 ? y1 - SCALE/1.5 : y1 + SCALE*1.3;
+            ctx.strokeText(labelA, x1, labelAY); ctx.fillStyle = color;
+            ctx.fillText(labelA, x1, labelAY);
+            const labelBY = y2 < 0 ? y2 - SCALE/1.2 : y2 + SCALE*1.5;
+            ctx.strokeText(labelB, x2, labelBY); ctx.fillStyle = color;
+            ctx.fillText(labelB, x2, labelBY); ctx.restore();
+        }
+    </script>
+</body>
+</html>
